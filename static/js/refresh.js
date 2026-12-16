@@ -257,7 +257,7 @@ function period_gen(duration, start, prefix_tempo, week_start, day_start, extra,
     const trans = /adv_1_0|lent_1_0|lent_6_|tp_1_|tp_2_0|tp_6_4|tp_7_6|tp_8_|pa_1_0|pa_1_4|pa_2_5/;
 
     const returnable =
-      /^(?:adv_1_[1-3]|lent_1_[1-3]|tp_[23]_[1-6]|tp_6_[56]|pa_1_[1-6]|pa_3_[1-3])$/;
+      /^(?:adv_1_[1-3]|lent_1_[1-3]|tp_[23]_[1-6]|tp_6_[56]|pa_1_[1-6]|pa_3_[1-6])$/;
 
     for (let i = 0; i < duration - 1; i++)
     {

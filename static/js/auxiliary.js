@@ -445,226 +445,143 @@ function get_ss_sacramenti(month, year, start_date = new Date(year, month, 1))
   return 0;
 }
 
-function gen_AS_old(year)
+//////////////////////////////////////////////////////////////////
+//  Votive offices: Anniversaria Solemnia (gen_AS) and
+//  Officium Mensis (gen_OM).
+//
+//  Both work the same way: build an ordered list of candidate
+//  dates, then try a list of "passes" (from strict to relaxed).
+//  The first candidate that satisfies a pass wins.
+//////////////////////////////////////////////////////////////////
+
+// St Matthias has no fixed MM_DD entry: 24.2. (25.2. in leap years),
+// moved to Monday when it falls on Sunday.
+function get_matthias_ref(year)
 {
-  const proper_dates = [[1, 31], [5, 21], [9, 18], [11, 20]];
-  const result = [];
+  const matthias = new Date(year, 1, is_leap_year(year) ? 25 : 24);
+  if (matthias.getDay() === 0) matthias.setDate(matthias.getDate() + 1);
+  return get_ref_sancto(0, matthias);
+}
 
-  const blocked_temporale =
-    /^(?:ash_1_3|tp_6_[456]$|tp_7_|tp_8_|quatember_septembris)/;
-    // orig.: /^(?:ash_|lent_|tp_6_[456]$|tp_7_|tp_8_|quatember_septembris)/;
+// Everything the votive generators need to know about one date.
+function votive_day(date)
+{
+  const year = date.getFullYear();
+  const ref = get_ref_sancto(0, date);
+  const entry = temporale[year]?.[ref];
+  const tempo = days_tempo[entry?.ref_tempo];
 
-  const blocked_dates = new Set(["06_01", "06_28", "09_20"]);
+  if (!entry || !tempo)
+    throw new Error("Missing temporale data near " + year + " " + ref);
 
-  function eligible(candidate)
-  {
-    if (candidate.getFullYear() !== year) return false;
+  const sancto = ref === get_matthias_ref(year)
+    ? days_sancto.matthias
+    : days_sancto[ref];
 
-    const month = candidate.getMonth();
-    const ref = get_ref_sancto(0, candidate);
-    const data = temporale[year];
-    const entry = data?.[ref];
-    const tempo = days_tempo[entry?.ref_tempo];
-    const sancto = days_sancto[ref];
+  return {
+    date, ref, entry, tempo, sancto,
+    month: date.getMonth(),     // 0-based
+    weekday: date.getDay(),
+  };
+}
 
-    if (!data?.s_bernardi || !data?.ss_sacramenti)
-      throw new Error(
-        "Generate votive offices before gen_AS(" + year + ")."
-      );
+// Is the preceding day (i.e. 1st Vespers) taken by an office
+// of force >= limit, or by a pending translated feast?
+// Ash Wednesday does not count: its Vespers are de feria.
+function preceded_by_feast(day, limit)
+{
+  const date = new Date(day.date);
+  date.setDate(date.getDate() - 1);
+  const prev = votive_day(date);
 
-    // Check the actual preceding day for Vespers.
-    const previous = new Date(candidate);
-    previous.setDate(previous.getDate() - 1);
+  return (prev.tempo.force >= limit && prev.entry.ref_tempo !== "ash_1_3")
+    || (prev.sancto && prev.sancto.force >= limit)
+    || prev.entry.translated.length !== 0;
+}
 
-    const previous_ref = get_ref_sancto(0, previous);
-    const previous_entry =
-      temporale[previous.getFullYear()]?.[previous_ref];
+// Conditions common to all votive offices.
+function votive_basic_free(day, data, blocked_dates, blocked_temporale)
+{
+  return day.weekday !== 0 && day.weekday !== 6     // not Sunday nor Saturday de Beata
+    && day.entry.translated.length === 0
+    && !blocked_temporale.test(day.entry.ref_tempo)
+    && !blocked_dates.has(day.ref)
+    && day.ref !== data.s_bernardi[day.month]
+    && day.ref !== data.ss_sacramenti[day.month];
+}
 
-    const previous_tempo = days_tempo[previous_entry?.ref_tempo];
-    const previous_sancto = days_sancto[previous_ref];
+// Try the passes in order; within a pass, the dates in order.
+// Returns {ref, pass} or null.
+function votive_find(dates, passes)
+{
+  for (let pass = 0; pass < passes.length; pass++)
+    for (const date of dates)
+      if (passes[pass](votive_day(date)))
+        return { ref: get_ref_sancto(0, date), pass };
 
-    if (!entry || !tempo || !previous_entry || !previous_tempo)
-      throw new Error(
-        "Missing temporale data near " + year + " " + ref
-      );
-
-    return (
-      candidate.getDay() !== 0
-      && candidate.getDay() !== 6
-      && !blocked_temporale.test(entry.ref_tempo)
-      && (!sancto || sancto.force < 30)
-      && (tempo.force < 30
-        || /^(?:ash_|lent_._[1-6]$)/.test(entry.ref_tempo))
-      && entry.translated.length === 0
-      && !blocked_dates.has(ref)
-      && ref !== data.s_bernardi[month]
-      && ref !== data.ss_sacramenti[month]
-      && (!previous_sancto || previous_sancto.force < 40)
-      && (previous_tempo.force < 40 || previous_entry.ref_tempo === "ash_1_3")
-      && previous_entry.translated.length === 0
-    );
-  }
-
-  for (const [month, day] of proper_dates)
-  {
-    const proper = new Date(year, month - 1, day);
-    let found = "";
-
-    for (let distance = 0; distance < 90 && !found; distance++)
-    {
-      const offsets = distance === 0
-        ? [0]
-        : [-distance, distance];
-
-      for (const offset of offsets)
-      {
-        const candidate = new Date(proper);
-        candidate.setDate(proper.getDate() + offset);
-
-        if (eligible(candidate))
-        {
-          found = get_ref_sancto(0, candidate);
-          break;
-        }
-      }
-    }
-
-    if (!found)
-      throw new Error(
-        "No suitable anniversary date near "
-        + year + " " + month + "_" + day
-      );
-
-    result[month] = found;
-  }
-
-  temporale[year].AS = result;
-  return result;
+  return null;
 }
 
 function gen_AS(year)
 {
-  const proper_dates = [[1, 31], [5, 21], [9, 18], [11, 20]];
-  const result = [];
-
-  const blocked_temporale =
-    /^(?:ash_1_3|tp_6_[456]$|tp_7_|tp_8_|quatember_septembris)/;
-
-  const blocked_dates = new Set(["06_01", "06_28", "09_20"]);
-
   const data = temporale[year];
 
   if (!data?.s_bernardi || !data?.ss_sacramenti)
-    throw new Error(
-      "Generate votive offices before gen_AS(" + year + ")."
-    );
+    throw new Error("Generate votive offices before gen_AS(" + year + ").");
 
-  function eligible(candidate, anniversary_month, fallback = false)
+  // [month (1-12), day] of the proper dates.
+  const proper_dates = [[1, 31], [5, 21], [9, 18], [11, 20]];
+  const max_distance = 90;
+
+  const blocked_temporale =
+    /^(?:ash_1_3|tp_6_[456]$|tp_7_|tp_8_|quatember_septembris)/;
+  const blocked_dates = new Set(["06_01", "06_28", "09_20"]);
+
+  // Seasonal limits for single anniversaries.
+  const in_season = {
+    // January: not in Lent, and not back in Nov./Dec.
+    1:  day => day.month <= 9 && !/^lent_/.test(day.entry.ref_tempo),
+    // November: not in October, nor in Advent.
+    11: day => day.month >= 10 && !/^adv_/.test(day.entry.ref_tempo),
+  };
+
+  // The day itself must be a feria or a Commemoratio;
+  // the Lenten ferias (de ea) are allowed.
+  function free(day, anniversary_month)
   {
-    if (candidate.getFullYear() !== year)
-      return false;
-
-    const month = candidate.getMonth();
-    const ref = get_ref_sancto(0, candidate);
-    const entry = data[ref];
-    const tempo = days_tempo[entry?.ref_tempo];
-    const sancto = days_sancto[ref];
-
-    if (!entry || !tempo)
-      throw new Error(
-        "Missing temporale data near " + year + " " + ref
-      );
-
-    // Seasonal boundaries for January and November.
-    if (anniversary_month === 1)
-    {
-      if (month < 0 || /^(?:ash_|lent_)/.test(entry.ref_tempo))
-        return false;
-    }
-
-    if (anniversary_month === 11)
-    {
-      if (month < 10 || /^adv_/.test(entry.ref_tempo))
-        return false;
-    }
-
-    // Check the actual preceding day for Vespers.
-    const previous = new Date(candidate);
-    previous.setDate(previous.getDate() - 1);
-
-    const previous_ref = get_ref_sancto(0, previous);
-    const previous_entry =
-      temporale[previous.getFullYear()]?.[previous_ref];
-
-    const previous_tempo = days_tempo[previous_entry?.ref_tempo];
-    const previous_sancto = days_sancto[previous_ref];
-
-    if (!previous_entry || !previous_tempo)
-      throw new Error(
-        "Missing preceding temporale data near " + year + " " + ref
-      );
-
-    // Preferred: preceding force < 40.
-    // Fallback: preceding force < 85.
-    const preceding_limit = fallback ? 75 : 40;
-
-    return (
-      candidate.getDay() !== 0
-      && candidate.getDay() !== 6
-      && !blocked_temporale.test(entry.ref_tempo)
-      && (!sancto || sancto.force < 30)
-      && (tempo.force < 30
-        || /^(?:ash_|lent_._[1-6]$)/.test(entry.ref_tempo))
-      && entry.translated.length === 0
-      && !blocked_dates.has(ref)
-      && ref !== data.s_bernardi[month]
-      && ref !== data.ss_sacramenti[month]
-
-      // Preceding-day restriction, relaxed in fallback.
-      && (!previous_sancto || previous_sancto.force < preceding_limit)
-      && (previous_tempo.force < preceding_limit
-        || previous_entry.ref_tempo === "ash_1_3")
-
-      && previous_entry.translated.length === 0
-    );
+    return (in_season[anniversary_month]?.(day) ?? true)
+      && votive_basic_free(day, data, blocked_dates, blocked_temporale)
+      && (!day.sancto || day.sancto.force < 30)
+      && (day.tempo.force < 30
+        || /^(?:ash_|lent_._[1-6]$)/.test(day.entry.ref_tempo));
   }
+
+  const result = [];
 
   for (const [month, day] of proper_dates)
   {
-    const proper = new Date(year, month - 1, day);
-    let found = "";
-
-    // First pass: preferred conditions.
-    // Second pass: relaxed preceding-day restriction.
-    for (let fallback = 0; fallback <= 1 && !found; fallback++)
-    {
-      for (let distance = 0; distance < 90 && !found; distance++)
+    // Candidates: the proper date, then +1, -1, +2, -2, ...
+    // (a later date is preferred to an equally distant earlier one).
+    const dates = [];
+    for (let distance = 0; distance < max_distance; distance++)
+      for (const offset of distance === 0 ? [0] : [distance, -distance])
       {
-        const offsets = distance === 0
-          ? [0]
-          : [-distance, distance];
-
-        for (const offset of offsets)
-        {
-          const candidate = new Date(proper);
-          candidate.setDate(proper.getDate() + offset);
-
-          if (eligible(candidate, month, fallback === 1))
-          {
-            found = get_ref_sancto(0, candidate);
-            break;
-          }
-        }
+        const date = new Date(year, month - 1, day + offset);
+        if (date.getFullYear() === year) dates.push(date);
       }
-    }
+
+    const found = votive_find(dates, [
+      // Preferred: the preceding day below 12 Lessons.
+      d => free(d, month) && !preceded_by_feast(d, 40),
+      // Fallback: the preceding day may have 12 Lessons, but no higher feast.
+      d => free(d, month) && !preceded_by_feast(d, 75),
+    ]);
 
     if (!found)
-      throw new Error(
-        "No suitable anniversary date near "
-        + year + " " + month + "_" + day
-      );
+      throw new Error("No suitable anniversary date near "
+        + year + " " + month + "_" + day);
 
-    result[month] = found;
+    result[month] = found.ref;     // indexed by month 1-12
   }
 
   data.AS = result;
@@ -674,164 +591,110 @@ function gen_AS(year)
 function gen_OM(year)
 {
   const data = temporale[year];
+
   if (!data?.s_bernardi || !data?.ss_sacramenti || !data?.AS)
     throw new Error("Generate votive offices and gen_AS before gen_OM(" + year + ").");
 
-  const result = Array(12).fill(0);
   const anniversaries = new Set(data.AS.filter(Boolean));
-  const blocked_dates = new Set(["02_11", "06_01", "06_28", "08_14", "09_20", "10_02", "11_02"]);
+  const blocked_dates =
+    new Set(["02_11", "06_01", "06_28", "08_14", "09_20", "10_02", "11_02"]);
   const blocked_temporale = /^(?:ash_|tp_6_[456]$|tp_7_|tp_8_)/;
-  const fallback_2_temporale = /^tp_6_[13]$/;
+  // Days in Pentecost week usable only as a last resort.
+  const last_resort_temporale = /^tp_6_[13]$/;
 
-  // St Matthias has no fixed MM_DD entry, and moves to Monday on Sunday.
-  const matthias = new Date(year, 1, is_leap_year(year) ? 25 : 24);
-  if (matthias.getDay() === 0) matthias.setDate(matthias.getDate() + 1);
-  const matthias_ref = get_ref_sancto(0, matthias);
+  // A Sunday impeded by a higher feast is resumed on the first
+  // free weekday of the same week: those days are reserved.
+  const resumed_sundays = new Set();
 
-  function office(candidate)
+  for (let date = new Date(year, 0, 1); date.getFullYear() === year;
+       date.setDate(date.getDate() + 1))
   {
-    const ref = get_ref_sancto(0, candidate);
-    const entry = temporale[candidate.getFullYear()]?.[ref];
-    const tempo = days_tempo[entry?.ref_tempo];
+    if (date.getDay() !== 0) continue;
 
-    if (!entry || !tempo)
-      throw new Error("Missing temporale data near " + candidate.getFullYear() + " " + ref);
+    const sunday = votive_day(date);
+    if (!sunday.sancto || sunday.sancto.force <= sunday.tempo.force) continue;
 
-    const sancto = ref === matthias_ref && candidate.getFullYear() === year
-      ? days_sancto.matthias : days_sancto[ref];
-
-    return {ref, entry, tempo, sancto};
-  }
-
-  function get_resumed_sundays()
-  {
-    const reserved = new Set();
-
-    for (let month = 0; month < 12; month++)
+    for (let offset = 1; offset <= 6; offset++)
     {
-      for (let day = 1; day <= new Date(year, month + 1, 0).getDate(); day++)
+      const candidate = new Date(date);
+      candidate.setDate(candidate.getDate() + offset);
+      if (candidate.getFullYear() !== year) break;
+
+      const day = votive_day(candidate);
+      if (day.tempo.force < 30
+          && (!day.sancto || day.sancto.force < 30)
+          && !/Commemoratio et M/i.test(day.sancto?.rank || "")
+          && day.entry.translated.length === 0)
       {
-        const sunday = new Date(year, month, day);
-        if (sunday.getDay() !== 0) continue;
-
-        const {tempo, sancto} = office(sunday);
-        // The Sunday must have yielded to a higher feast.
-        if (!sancto || sancto.force <= tempo.force) continue;
-
-        // Search only Monday through Saturday of the same week.
-        for (let offset = 1; offset <= 6; offset++)
-        {
-          const candidate = new Date(year, month, day + offset);
-          if (candidate.getFullYear() !== year) break;
-          const {ref, entry, tempo, sancto} = office(candidate);
-
-          if (tempo.force < 30
-              && (!sancto || sancto.force < 30)
-              && !/Commemoratio et M/i.test(sancto?.rank || "")
-              && entry.translated.length === 0)
-          {
-            reserved.add(ref);
-            break;
-          }
-        }
+        resumed_sundays.add(day.ref);
+        break;
       }
     }
-    return reserved;
   }
 
-  function same_week_as_AS(candidate)
+  // Anniversarium Solemne in the same week (Sunday to Saturday)?
+  function anniversary_this_week(day)
   {
-    const sunday = new Date(candidate);
-    sunday.setDate(sunday.getDate() - sunday.getDay());
-
+    const sunday = new Date(day.date);
+    sunday.setDate(sunday.getDate() - day.weekday);
     const saturday = new Date(sunday);
     saturday.setDate(saturday.getDate() + 6);
 
-    return data.AS.some(ref =>
+    return [...anniversaries].some(ref =>
     {
-      if (!ref) return false;
-
-      const [month, day] = ref.split("_").map(Number);
-      const anniversary = new Date(year, month - 1, day);
-
+      const [month, dd] = ref.split("_").map(Number);
+      const anniversary = new Date(year, month - 1, dd);
       return anniversary >= sunday && anniversary <= saturday;
     });
   }
 
-  const resumed_sundays = get_resumed_sundays();
-  //const anniversary_this_week = same_week_as_AS();
+  const last_resort = day => last_resort_temporale.test(day.entry.ref_tempo);
+  const comm_et_missa = day => /Commemoratio et M/i.test(day.sancto?.rank || "");
 
-  // And now the function
+  function free(day)
+  {
+    const lr = last_resort(day);
+
+    return votive_basic_free(day, data, blocked_dates, blocked_temporale)
+      && !anniversaries.has(day.ref)
+      && !resumed_sundays.has(day.ref)
+      && !(day.weekday === 5 && day.date.getDate() <= 7)    // First Friday
+      && !/Quatt?uor Temporum/i.test(day.tempo.header || "")
+      && (day.tempo.force < 30 || /De ea/i.test(day.tempo.header) || lr)
+      && (!day.sancto || day.sancto.force < 30
+        || (lr && day.sancto.force <= day.tempo.force));
+  }
+
+  const passes = [
+    // Preferred: a free day, preceding day free, no Commemoratio
+    // et Missa, no Anniversary in the same week.
+    d => free(d) && !last_resort(d) && !preceded_by_feast(d, 40)
+      && !comm_et_missa(d) && !anniversary_this_week(d),
+    // F1: Commemoratio et Missa or an Anniversary in the week permitted.
+    d => free(d) && !last_resort(d) && !preceded_by_feast(d, 40),
+    // F2: the preceding day no longer matters.
+    d => free(d),
+  ];
+  const labels = ["", " F1", " F2"];
+
+  const result = Array(12).fill(0);
 
   for (let month = 0; month < 12; month++)
   {
-    let fallback_1 = 0;
-    let fallback_2 = 0;
+    const dates = [];
+    for (let date = new Date(year, month, 1); date.getMonth() === month;
+         date.setDate(date.getDate() + 1))
+      dates.push(new Date(date));
 
-    for (let day = 1; day <= new Date(year, month + 1, 0).getDate(); day++)
-    {
-      const candidate = new Date(year, month, day);
-      const weekday = candidate.getDay();
+    const found = votive_find(dates, passes);
 
-      if (weekday === 0 || weekday === 6) continue;
-
-      const {ref, entry, tempo, sancto} = office(candidate);
-      const fallback_2_only = fallback_2_temporale.test(entry.ref_tempo);
-
-      if ((tempo.force >= 30 
-            && !/De ea/i.test(tempo.header) 
-            && !fallback_2_only)
-          || (sancto && sancto.force >= 30
-            && (!fallback_2_only 
-              || sancto.force > tempo.force))
-        || entry.translated.length !== 0
-        || blocked_temporale.test(entry.ref_tempo)
-        || /Quatt?uor Temporum/i.test(tempo.header || "")
-        || blocked_dates.has(ref) || anniversaries.has(ref)
-        || ref === data.s_bernardi[month] || ref === data.ss_sacramenti[month]
-        || resumed_sundays.has(ref)
-        || (weekday === 5 && day <= 7)) continue;
-
-      // Determine whether the candidate has Commemoratio et Missa.
-      const comm_et_missa = /Commemoratio et M/i.test(sancto?.rank || "");
-
-      // Check whether the preceding day blocks the preferred selection.
-      const previous = new Date(year, month, day - 1);
-      const preceding = office(previous);
-
-      const preceded_by_feast =
-        preceding.tempo.force >= 40
-        || (preceding.sancto && preceding.sancto.force >= 40)
-        || preceding.entry.translated.length !== 0;
-
-      const anniversary_this_week = same_week_as_AS(candidate);
-
-      // First fallback: Commemoratio et Missa is permitted,
-      // but the preceding day must be free of higher feasts.
-      if ( !comm_et_missa 
-        && !preceded_by_feast 
-        && !fallback_2_only 
-        && !anniversary_this_week)
-      {
-        result[month] = ref;
-        break;
-      }
-
-      if ((comm_et_missa || anniversary_this_week) 
-          && !preceded_by_feast 
-          && !fallback_1 
-          && !fallback_2_only)
-        fallback_1 = ref + " F1";
-
-      // Second fallback: preceding feast restriction is dropped.
-      if (!fallback_2)
-        fallback_2 = ref + " F2";
-    }
-
-    if (!result[month]) result[month] = fallback_1 || fallback_2;
+    if (found)
+      result[month] = found.ref + labels[found.pass];
+    else
+      console.warn("gen_OM: no Officium Mensis found for " + year + "/" + (month + 1));
   }
 
-  temporale[year].OM = result;
+  data.OM = result;
   return result;
 }
 
