@@ -1125,3 +1125,626 @@ function gen_OM(year)
   temporale[year].OM = result;
   return result;
 }
+
+//==============================================================
+//        Old Anniversarium Solemne (A.S.) routines
+//==============================================================
+
+     //////////////////|\\\\\\\\\\\\\\\\\\\\\
+    ////////   Anniversarium Solemne  \\\\\\\\
+    //\\\\\\\\\\\\\\\\\|//////////////////////
+
+    // Finding a date for January (usually 31.1.)
+    //////////////////////////////////////////////
+    // Blocking points: the Anniversary date falls: on Fest. iij. Lect. et M. and higher, Sunday, Saturday de Beata, Thursday de SS. Sacramento (1st free Thursday in month exc. June), Tuesday de S. Bernardo (last free Tuesday in month exc. August).
+    if (ref_sancto == "12_31") {
+      //looking for 31.1. on 1.1., i.e. weekday(31.1.) = weekday(1.1.) + 2
+      if (weekday == 6) anniversarium_01 = "02_08"; // 31.1. on Tuesday
+      else if (weekday == 1) anniversarium_01 = "02_08"; // 31.1. on Thursday
+      else if (weekday == 3) anniversarium_01 = "02_09"; // 31.1. on Saturday | or "02_11"
+      else if (weekday == 4) anniversarium_01 = "02_08"; // 31.1. on Sunday
+      else if (get_ref_tempo(38,prefix_tempo, week_start, day_start, duration).match("sept") && extra == 1) anniversarium_01 = "02_08"; // 31.1. on the only free Monday before Septuagesima, i.e. place for additional Sunday post Epiph.
+      else anniversarium_01 = "01_31";
+      }
+
+    if (check_AS)
+      { 
+      if (ref_sancto == "01_01") vigiliae += " Anniversarium_01 = '" + anniversarium_01 + "'" + " get_ref_tempo(37) = '" + get_ref_tempo(37,prefix_tempo, week_start, day_start, duration) + "'";
+      }
+    
+    if (ref_sancto == "01_31" && anniversarium_01 != "01_31") before = '<div class="small">¶ <red>Solemne Anniversarium Superiorum Defunctorum translatum ad diem ' + anniversarium_01.substring(4,5) + '. Februarii.</red></div>';
+
+    // A. S. Maji. We have to avoid all the Octaves and translated feasts
+    /////////////////////////////////////////////////////////////////////
+    if (day == 30 && month_usual_number == 4 ) {  
+      // we have to start 30.4. to avoid overlap of A.S. and O.M.
+      // looking for 21.5. on 1.5., i.e. weekday(21.5.) = weekday(1.5.) - 1
+      anniversarium_05 = "";
+      ind_as = 1;
+      trans_temp = 0;
+      date_ss_sacramenti_as = "";
+      date_s_bernardi_as = "";
+      date_s_bernardi_as_maii = "";
+      if (month_usual_number == 4) offset_m = 21; else offset_m = 1;
+
+      // Looking for feasts translated in the Pentecost Octave
+      while (get_ref_sancto(ind_as).match(/^05_|^06_/))
+        {
+        ref_tempo_temp = get_ref_tempo(ind_as,prefix_tempo, week_start, day_start, duration);
+        ref_sancto_temp = get_ref_sancto(ind_as);
+
+        if ((ref_tempo_temp.match(/tp_7_6|tp_8_|pa_1_0/)
+          && days_sancto[ref_sancto_temp] && days_sancto[ref_sancto_temp]['force'] > 60)
+          || (ref_tempo_temp.match(/tp_7_6|tp_8_|pa_1_0/) && ref_sancto_temp == "06_01")) 
+            { trans_temp++; }
+        ind_as++;
+        }
+      
+      // Return the variable to beginning!
+      ind_as = 0;
+      ref_tempo_temp = get_ref_tempo(offset_m,prefix_tempo, week_start, day_start, duration);
+
+      if (weekday != 0 && weekday != 6 && !ref_tempo_temp.match(/tp_6_[456]|tp_7_|tp_8_/)
+        && days_tempo[ref_tempo_temp]['force'] < 30) anniversarium_05 = "05_21"; 
+      else {
+        while (!anniversarium_05 && ind_as < 90) {
+          ref_tempo_temp = get_ref_tempo(offset_m+ind_as,prefix_tempo, week_start, day_start, duration);
+          ref_sancto_temp = get_ref_sancto(offset_m+ind_as);
+
+          // Looking for Officium SS. Sacramenti
+          if (ref_sancto_temp.match(/_01/) || ind_as == 0) {
+            date_ss_sacramenti_as = "";
+            weekday_as = ref_tempo_temp.slice(-1);
+            month_as = ref_sancto_temp.replace(/_.*/, "").replace(/^0/, "");
+    
+            for (j = 0; j <= 5; j++) {
+              offset = ((4 - weekday_as) % 7) + ind_as;
+              temp_ss_sacramenti = get_ref_sancto((j*7) + offset);
+              temporale_ss_sacramenti = get_ref_tempo((j*7)+offset, prefix_tempo, week_start, day_start, duration);
+
+              if (check_AS) 
+                {
+                  vigiliae += " j = " + j + ", date = " + temp_ss_sacramenti + ", temporale_ss_sacramenti = " + temporale_ss_sacramenti + "<br>";
+                }
+
+              if ( (!days_sancto[temp_ss_sacramenti] || days_sancto[temp_ss_sacramenti]['force'] < 30 )
+                && !temporale_ss_sacramenti.match("lent") && days_tempo[temporale_ss_sacramenti] && days_tempo[temporale_ss_sacramenti]['force'] < 30
+                && temp_ss_sacramenti.match(month_as + "_") && temp_ss_sacramenti != "11_02"  
+                && month_as != 6 // not in June, when the main feast is
+                && !(month_as == 12 && temp_ss_sacramenti.replace("12_","") > 17)  
+                && !(month_as == 1 && temp_ss_sacramenti.replace("01_","") < 13) )
+                date_ss_sacramenti_as = temp_ss_sacramenti; 
+
+              if (date_ss_sacramenti_as) j=5;
+            }
+        
+            if (check_AS) 
+                {
+                  vigiliae += "<br>Date_ss_sacramenti_as = '" + date_ss_sacramenti_as + "'.";
+                }
+            //ind_as = 0;
+          }
+
+          // Looking for Off. S. Bernardi in May, June and July
+          if (ref_sancto_temp.match(/_01/) || ind_as == 0) {
+            date_s_bernardi_as = "";
+            weekday_as = ref_tempo_temp.slice(-1);
+            month_as = ref_sancto_temp.replace(/_.*/, "").replace(/^0/, "");
+
+            if (check_AS) 
+                {
+                  vigiliae += "<br>ref_tempo_temp = '" + ref_tempo_temp + "' weekday_as = '" + weekday_as + "'. month_as = '" + month_as + "'. ind_as = '" + ind_as +"'.<br>";
+                }
+      
+            for (j = 0; j <= 5; j++) {
+              offset = ((9 - weekday_as) % 7) + offset_m + ind_as;
+              temp_bernardi = get_ref_sancto((j*7) + offset);
+              temporale_bernardi = get_ref_tempo((j*7)+offset, prefix_tempo, week_start, day_start, duration);
+              
+              if (check_AS) 
+                {
+                  vigiliae += " j = " + j + ", date = " + temp_bernardi + ", temporale_bernardi = " + temporale_bernardi + "<br>";
+                }
+
+            if ( (!days_sancto[temp_bernardi] || days_sancto[temp_bernardi]['force'] < 30 )
+              && !temporale_bernardi.match("lent") && days_tempo[temporale_bernardi] && days_tempo[temporale_bernardi]['force'] < 30
+             && (day+(j*7)) != OM_date[month_as] && temp_bernardi.match(month_as + "_") && temp_bernardi != "11_02" 
+             && !(month_as == 12 && temp_bernardi.replace("12_","") > 17)  
+             && !(month_as == 1 && temp_bernardi.replace("01_","") < 13) )
+                date_s_bernardi_as = temp_bernardi; }
+             
+             if (check_AS) 
+                {
+                  vigiliae += "Date_s_bernardi_as = '" + date_s_bernardi_as + "'.";
+                }
+            }
+
+          if (!date_s_bernardi_as_maii && date_s_bernardi_as && month_as == 5) {
+            date_s_bernardi_as_maii = date_s_bernardi_as;
+            //vigiliae += "<br>Date_s_bernardi_as_maii = '" + date_s_bernardi_as_maii + "'.";
+            }
+
+          /// Looking for the Anniversary itself
+
+          // TO DO: look for A.S. NOT after a feast or Sunday first. + solve this for going the other way
+
+          if (!ref_tempo_temp.match(/tp_6_[456]|tp_7_|tp_8_|_0|[0-9]_6/) 
+            && (!days_sancto[ref_sancto_temp] || (days_sancto[ref_sancto_temp] && days_sancto[ref_sancto_temp]['force'] < 30))
+            && days_tempo[ref_tempo_temp]['force'] < 30
+            && !ref_sancto_temp.match(/06_01|06_28/)
+            && ref_sancto_temp != date_s_bernardi
+            && ref_sancto_temp != date_s_bernardi_as
+            && ref_sancto_temp != date_ss_sacramenti_as
+            && !yesterday_feast
+             ) anniversarium_05 = ref_sancto_temp;
+
+          if (ind_as < 21)
+            {
+              // Let's define days before 21.5. until 1.5.
+              ref_tempo_temp_b = get_ref_tempo(offset_m-ind_as,prefix_tempo, week_start, day_start, duration);
+              ref_sancto_temp_b = get_ref_sancto(offset_m-ind_as);
+
+              if (!ref_tempo_temp_b.match(/tp_6_[456]|tp_7_|tp_8_|_0|[0-9]_6/) 
+              && (!days_sancto[ref_sancto_temp_b] || (days_sancto[ref_sancto_temp_b] && days_sancto[ref_sancto_temp_b]['force'] < 30))
+              && days_tempo[ref_tempo_temp_b]['force'] < 30
+              && !ref_sancto_temp_b.match(/06_01|06_28/)
+              && ref_sancto_temp_b != date_s_bernardi_as_maii
+              && ref_sancto_temp_b != date_ss_sacramenti_as
+              ) anniversarium_05 = ref_sancto_temp_b;
+
+              if (check_AS) 
+                {
+                  vigiliae += "<br>Ind (-) = " + ind_as + ", '" + ref_tempo_temp_b + "' - '" + ref_sancto_temp_b + "'. trans_temp = '" + trans_temp + "'. Anniversarium_05 = '" + anniversarium_05 + "'. ";
+                }
+            }
+
+          if (trans_temp) yesterday_feast = true;
+
+          // Moving the date due to translated feasts 
+          //-- (anniversarium_05 != ref_sancto_temp_b): going back (it seems) the translations don't matter  
+          if (anniversarium_05 && trans_temp && anniversarium_05 != ref_sancto_temp_b) { anniversarium_05 = ""; trans_temp--; }
+
+          // If a feast is currently translated due to Pentecost Octave, it will likely be "unloaded" here
+          if (ref_tempo_temp.match(/adv_1_1|tp_2_[123]|pa_1_[123]/) && trans_temp) { trans_temp--; }
+
+          // Looking for eventual Festum xij. Lect. (and higher) to block them for Vesp. Def.
+          if ((days_sancto[ref_sancto_temp] 
+              && days_sancto[ref_sancto_temp]['force'] >= 40) 
+            || (days_tempo[ref_tempo_temp] 
+              && days_tempo[ref_tempo_temp]['force'] >= 40))
+            yesterday_feast = true;
+
+          // If a feast is currently translated due to Pentecost Octave, it will likely be "unloaded" here
+          if (ref_tempo_temp == /pa_1_[123]/ && trans_temp) { trans_temp--; }
+
+          if (check_AS) 
+                {
+                  vigiliae += "<br>Ind = " + ind_as + ", '" + ref_tempo_temp + "' - '" + ref_sancto_temp + "'. trans_temp = '" + trans_temp + "'. Anniversarium_05 = '" + anniversarium_05 + "'. ";
+                }
+          ind_as++;
+          }
+          if (check_AS) 
+                {
+                  vigiliae += "Anniversarium_05 = " + anniversarium_05;
+                }
+        }
+      }
+
+    if (ref_sancto == "05_21" && anniversarium_05 != "05_21") before = '<div class="small">¶ <red>Solemne Anniversarium Personarum Regularium Ordinis Defunctorum translatum ad diem ' + get_date_from_sancto(anniversarium_05) + '.</red></div>';
+
+    if (check_AS) 
+        {
+          if (ref_sancto.match(/05_22/) && !anniversarium_05.match(month_usual_number + "_")) anniversarium_05 = "";
+        }
+
+
+    // A. S. Septembris. We have to avoid mainly the Ember Days 
+    ///////////////////////////////////////////////////////////
+    //if (day == 1 && month_usual_number == 9) {
+    if (day == 31 && month_usual_number == 8) {
+      anniversarium_09 = "";
+      ind_as = 0;
+      quat_sept = []; 
+
+      ref_tempo_temp = get_ref_tempo(18,prefix_tempo, week_start, day_start, duration);
+      ref_sancto_temp = get_ref_sancto(18); // before was 17
+
+      ///////// Quatuor Temporum Septembris (Quatember) \\\\\\\\\\
+      while (!quat_sept[1])
+        { // before was 14
+          ref_tempo_temp = get_ref_tempo(15+ind_as,prefix_tempo, week_start, day_start, duration);
+          ref_sancto_temp = get_ref_sancto(15+ind_as);
+
+          if (ref_tempo_temp.match(/_3$/))
+            {
+              quat_sept[1] = ref_sancto_temp;
+              quat_sept[2] = get_ref_sancto(15+ind_as+2);
+              quat_sept[3] = get_ref_sancto(15+ind_as+3);
+            }
+          ind_as++;
+        }
+      
+      if (check_AS) 
+        {
+          vigiliae += "ref_sancto_temp = " + ref_sancto_temp + "<br>quat_sept[1] = " + quat_sept[1] + ". quat_sept[2] = " + quat_sept[2] + ". quat_sept[3] = " + quat_sept[3] + ". ";
+        }
+
+      // Reset the index variable!
+      ind_as = 0;
+
+      // If 1. Sept. Wednesday or Thursday, 18. Sept is then Saturday or Sunday
+      if (weekday != 3 && weekday != 4 && ref_sancto_temp != date_s_bernardi 
+        && ref_sancto_temp != quat_sept[1] && ref_sancto_temp != quat_sept[2] && ref_sancto_temp != quat_sept[3] 
+        && days_tempo[ref_tempo_temp]['force'] < 30) anniversarium_09 = "09_18"; 
+      else {
+        while (!anniversarium_09 && ind_as < 90) {
+          ref_tempo_temp = get_ref_tempo(17+ind_as,prefix_tempo, week_start, day_start, duration);
+          ref_sancto_temp = get_ref_sancto(17+ind_as);
+
+          /// Looking for the Anniversary itself
+
+          //if (!ref_tempo_temp.match(/tp_6_[456]|tp_7_|tp_8_|_0|[0-9]_6|[0-9]_1/) // including Mondays (Vesp. after Sunday's Vesp.)
+          if (!ref_tempo_temp.match(/tp_6_[456]|tp_7_|tp_8_|_0|[0-9]_6/) 
+            && (!days_sancto[ref_sancto_temp] || (days_sancto[ref_sancto_temp] && days_sancto[ref_sancto_temp]['force'] < 30))
+            && days_tempo[ref_tempo_temp]['force'] < 30
+            && !ref_sancto_temp.match(/09_20/)
+            && ref_sancto_temp != date_s_bernardi
+            && ref_sancto_temp != date_s_bernardi_as
+            && ref_sancto_temp != quat_sept[1] && ref_sancto_temp != quat_sept[2] && ref_sancto_temp != quat_sept[3]
+             ) anniversarium_09 = ref_sancto_temp;
+
+          if (check_AS) 
+            {
+              vigiliae += "<br>Ind = " + ind_as + ", '" + ref_tempo_temp + "' - '" + ref_sancto_temp + "'. trans_temp = '" + trans_temp + "'. Anniversarium_09 = '" + anniversarium_09 + "'. ";
+            }
+
+          ind_as++;
+          }
+        }
+        if (check_AS) 
+          { 
+            vigiliae += "Anniversarium_09 = " + anniversarium_09;
+          }
+      }
+
+    if (ref_sancto == "09_18" && anniversarium_09 != "09_18") before = '<div class="small">¶ <red>Solemne Anniversarium Fratrum, Parentum et Benefactorum Ordinis Nostri Defunctorum translatum ad diem ' + get_date_from_sancto(anniversarium_09) + '.</red></div>';
+
+    // A. S. Novembris. 
+    ///////////////////////////////////////////////////////////
+    if (day == 1 && month_usual_number == 11) {
+      anniversarium_11 = "";
+      ind_as = 0;
+
+      // If 1. Sept. Wednesday or Thursday, 18. Sept is then Saturday or Sunday
+      if (weekday != 1 && weekday != 2 && ref_sancto_temp != date_s_bernardi 
+        && days_tempo[ref_tempo_temp]['force'] < 30) anniversarium_11 = "11_20"; 
+      else {
+        while (!anniversarium_11 && ind_as < 90) {
+          ref_tempo_temp = get_ref_tempo(19+ind_as,prefix_tempo, week_start, day_start, duration);
+          ref_sancto_temp = get_ref_sancto(19+ind_as);
+
+          /// Looking for the Anniversary itself
+
+          //if (!ref_tempo_temp.match(/tp_6_[456]|tp_7_|tp_8_|_0|[0-9]_6|[0-9]_1/) // including Mondays (Vesp. after Sunday's Vesp.)
+          if (!ref_tempo_temp.match(/tp_6_[456]|tp_7_|tp_8_|_0|[0-9]_6/) 
+            && (!days_sancto[ref_sancto_temp] || (days_sancto[ref_sancto_temp] && days_sancto[ref_sancto_temp]['force'] < 30))
+            && days_tempo[ref_tempo_temp]['force'] < 30
+            && !ref_sancto_temp.match(/09_20/)
+            && ref_sancto_temp != date_s_bernardi
+            && ref_sancto_temp != date_s_bernardi_as
+             ) anniversarium_11 = ref_sancto_temp;
+
+
+          if (check_AS) 
+            {
+              vigiliae += "<br>Ind = " + ind_as + ", '" + ref_tempo_temp + "' - '" + ref_sancto_temp + "'. trans_temp = '" + trans_temp + "'. Anniversarium_11 = '" + anniversarium_11 + "'. ";
+            }
+
+          ind_as++;
+          }
+        }
+        if (check_AS) 
+          {
+            vigiliae += "Anniversarium_11 = " + anniversarium_11;
+          }
+      }
+
+
+//==============================================================
+//          Old Officium Mensis (O.M.) routines
+//==============================================================
+
+
+    ///////////////////////////////////////////
+    /////   Officium Mensis (computing)   \\\\\
+    ////////////////////|\\\\\\\\\\\\\\\\\\\\\\\
+
+    if (is_last_day_of_month()) officium_mensis = "N";
+
+    if ((is_last_day_of_month() || ref_sancto == "01_02")
+      && start != christmas_new)
+      {
+        officium_mensis = "";
+        ind_as = 0;
+        trans_temp = 0;
+        trans_temp_last = -1;
+        yesterday_feast = false; // if a day before had xij. Lect., it shouldn't be an O.M.
+        sunday_feast = false; // if a Sunday was overruled by a feast, one Feria should be left for the Sunday's Mass
+
+        ref_tempo_temp = get_ref_tempo(1+ind_as,prefix_tempo, week_start, day_start, duration);
+        ref_sancto_temp = get_ref_sancto(1+ind_as);
+
+        // Looking for Officium SS. Sacramenti
+          date_ss_sacramenti_om = "";
+          weekday_as = ref_tempo_temp.slice(-1);
+          month_as = ref_sancto_temp.replace(/_.*/, "").replace(/^0/, "");
+    
+          for (j = 0; j <= 5; j++) {
+            offset = ((4 - weekday_as) % 7) + 1 + ind_as;
+            temp_ss_sacramenti = get_ref_sancto((j*7) + offset);
+            temporale_ss_sacramenti = get_ref_tempo((j*7)+offset, prefix_tempo, week_start, day_start, duration);
+
+            if ( (!days_sancto[temp_ss_sacramenti] || days_sancto[temp_ss_sacramenti]['force'] < 30 )
+              && !temporale_ss_sacramenti.match("lent") && days_tempo[temporale_ss_sacramenti] && days_tempo[temporale_ss_sacramenti]['force'] < 30
+              && temp_ss_sacramenti.match(month_as + "_") && temp_ss_sacramenti != "11_02"  
+              && month_as != 6 // not in June, when the main feast is
+              && !(month_as == 12 && temp_ss_sacramenti.replace("12_","") > 17)  
+              && !(month_as == 1 && temp_ss_sacramenti.replace("01_","") < 13) )
+              date_ss_sacramenti_om = temp_ss_sacramenti; 
+
+            if (date_ss_sacramenti_om) j=5;
+          }
+        
+        if (check_OM) 
+          {
+            vigiliae += "<br>Date_ss_sacramenti_om = '" + date_ss_sacramenti_om + "'.";
+            vigiliae += "<br>Date_ss_sacramenti_fn = '" + get_ss_sacramenti(month+1, year) + "'.";
+            vigiliae += "<br>Date_ss_sacramenti[" + year + "] = '" + temporale[year].ss_sacramenti.join(" - ") + "'.";
+          }
+
+        ind_as = 0;
+
+        // Looking for Off. S. Bernardi
+          date_s_bernardi_om = "";
+          weekday_as = ref_tempo_temp.slice(-1);
+          month_as = ref_sancto_temp.replace(/_.*/, "").replace(/^0/, "");
+      
+          for (j = 0; j <= 5; j++) {
+            offset = ((9 - weekday_as) % 7) + 1 + ind_as;
+            temp_bernardi = get_ref_sancto((j*7) + offset);
+            temporale_bernardi = get_ref_tempo((j*7)+offset, prefix_tempo, week_start, day_start, duration);
+
+          if ( (!days_sancto[temp_bernardi] || days_sancto[temp_bernardi]['force'] < 30 )
+            && !temporale_bernardi.match("lent") && days_tempo[temporale_bernardi] && days_tempo[temporale_bernardi]['force'] < 30
+            && temp_bernardi.match(month_as + "_") && temp_bernardi != "11_02"  
+            && month_as != 8 // not in August, when the main feast is
+            && !(month_as == 12 && temp_bernardi.replace("12_","") > 17)  
+            && !(month_as == 1 && temp_bernardi.replace("01_","") < 13) )
+              date_s_bernardi_om = temp_bernardi; 
+          }
+        
+        if (check_OM) 
+          {
+            vigiliae += "<br>Date_s_bernardi_om = '" + date_s_bernardi_om + "'.";
+            vigiliae += "<br>Date_s_bernardi_fn = '" + get_s_bernardi(month+1, year) 
+              + " - " + temporale[year].s_bernardi[(month+1)%12] + "'.";
+            vigiliae += "<br>Date_s_bernardi[" + year + "] = '" + temporale[year].s_bernardi.join(" - ") + "'.";
+
+            // month+1 is used, because the search runs on the last day of previous month
+          }
+
+        ind_as = 1;
+
+        // Looking for feasts translated in the Holy Week, Easter and Pentecost Octave
+        if (moved.length > 0) trans_temp = moved.length;
+
+        if (check_OM) 
+          {
+            vigiliae += "<br>month_as = '" + month_as + "'.";
+            if (anniversarium_01) vigiliae += "<br>anniversarium_01 = '" + anniversarium_01 + "'.";
+            if (anniversarium_05) vigiliae += "<br>anniversarium_05 = '" + anniversarium_05 + "'.";
+            if (anniversarium_09) vigiliae += "<br>anniversarium_09 = '" + anniversarium_09 + "'.";
+            if (anniversarium_11) vigiliae += "<br>anniversarium_11 = '" + anniversarium_11 + "'.";
+            vigiliae += "<br>Anniversaria[" + year + "] = '" + temporale[year].AS.join(" - ") + "'.";
+          }
+
+        while (get_ref_sancto(ind_as).match(month_as + "_"))
+          {
+          ref_tempo_temp = get_ref_tempo(ind_as,prefix_tempo, week_start, day_start, duration);
+          ref_sancto_temp = get_ref_sancto(ind_as);  
+
+          if ((ref_tempo_temp.match(/lent_6_|tp_1|tp_7_6|tp_8_|pa_1_0/)
+              && days_sancto[ref_sancto_temp] 
+              && days_sancto[ref_sancto_temp]['force'] > 60)
+            || (ref_tempo_temp.match(/lent_6_|tp_1|tp_7_6|tp_8_|pa_1_0/) 
+              && ref_sancto_temp == "06_01")) 
+              { 
+                trans_temp++; 
+              }
+
+          if (check_OM) 
+            {
+              if (trans_temp != trans_temp_last)
+                {
+                  vigiliae += "<br>Transf.: ref_tempo = '" + ref_tempo_temp + "'. ref_sancto = '" + ref_sancto_temp + "'. trans_temp = '" + trans_temp + "'.";
+                }
+              trans_temp_last = trans_temp;
+              
+            }
+
+          ind_as++;
+          }
+
+          trans_temp_bak = trans_temp; // saving the translated count for the second run
+
+        ind_as = 0;
+
+        //////  The O.M. function's core  \\\\\\\
+
+        while (!officium_mensis && ind_as < 35) {
+          ref_tempo_temp = get_ref_tempo(1+ind_as,prefix_tempo, week_start, day_start, duration);
+          ref_sancto_temp = get_ref_sancto(1+ind_as);
+          weekday_as = ref_tempo_temp.slice(-1);
+
+          // Looking for eventual Festum xij. Lect. (and higher) to block them for Vesp. Def.
+          if (ind_as == 0 
+            && ((days_sancto[ref_sancto] && days_sancto[ref_sancto]['force'] >= 40) 
+            || (days_tempo[ref_tempo] && days_tempo[ref_tempo]['force'] >= 40)))
+            yesterday_feast = true;
+
+          // Looking for commemorated Sunday, which Officium would have to be resumed before O.M.
+          if (ref_tempo_temp.match(/_0/) && days_sancto[ref_sancto_temp]
+            && days_tempo[ref_tempo_temp]['force'] < days_sancto[ref_sancto_temp]['force'])
+              sunday_feast = true;
+
+          /// Looking for the Anniversary itself: First Run
+
+          if (!ref_tempo_temp.match(/tp_6_[456]|tp_7_|tp_8_|_0|[0-9]_6|[0-9]_1/) // including Mondays (Vesp. after Sunday's Vesp.)
+            && (!days_sancto[ref_sancto_temp] || (days_sancto[ref_sancto_temp] && days_sancto[ref_sancto_temp]['force'] < 30))
+            && (days_tempo[ref_tempo_temp]['force'] < 30 || (days_tempo[ref_tempo_temp]['header'].match(/de ea/i) && !days_tempo[ref_tempo_temp]['header'].match(/Vigilia|Rogationum/i)))
+            && (!days_sancto[ref_sancto_temp] || (days_sancto[ref_sancto_temp] 
+              && !days_sancto[ref_sancto_temp]['rank'].match(/Commemoratio et M/i)))
+            && !days_tempo[ref_tempo_temp]['header'].match(/Quatt?uor Temporum/i) 
+            && !ref_sancto_temp.match(/01_31|05_21|09_18|11_20|11_02/) // A.S.
+            && !ref_sancto_temp.match(/02_01|05_22|09_19|11_03/) // first, exclude days after A.S.
+            && !ref_sancto_temp.match(/02_11|08_14|10_02/) // Vigiliae etc.
+            && !((ref_sancto_temp.match(/02_2[45]/) && !is_leap_year(year)) || (ref_sancto_temp.match(/02_2[56]/) && is_leap_year(year))) // S. Mathias and day after
+            && !ref_tempo_temp.match(/ash_/)
+            && ref_sancto_temp != date_s_bernardi_om
+            && ref_sancto_temp != date_ss_sacramenti_om
+            && ref_sancto_temp != anniversarium_01 && ref_sancto_temp != anniversarium_05
+            && ref_sancto_temp != anniversarium_09 && ref_sancto_temp != anniversarium_11
+            && !(weekday_as == 5 && ref_sancto_temp.match(/_0[1-7]/)) // First Friday
+            && !yesterday_feast
+             ) officium_mensis = ref_sancto_temp;
+
+          yesterday_feast = false;
+          if (trans_temp) yesterday_feast = true;
+
+          // Moving the date due to translated feasts
+          //if (officium_mensis && trans_temp) { officium_mensis = ""; trans_temp--; }
+          if (officium_mensis && trans_temp) { officium_mensis = ""; }
+
+          // Deleting O.M. that would sit on a resumed Sunday Office
+          if (sunday_feast) { officium_mensis = ""; sunday_feast = false;}
+
+          // If a feast is currently translated due to Pentecost Octave, it will likely be "unloaded" here
+          if (ref_tempo_temp.match(/adv_1_1|tp_[23]_[1-6]|pa_1_[123]/) && trans_temp) { trans_temp--; }
+
+          // Looking for eventual Festum xij. Lect. (and higher) to block them for Vesp. Def.
+          if ((days_sancto[ref_sancto_temp] 
+              && days_sancto[ref_sancto_temp]['force'] >= 40) 
+            || (days_tempo[ref_tempo_temp] 
+              && days_tempo[ref_tempo_temp]['force'] >= 40))
+            yesterday_feast = true;
+
+          if (is_last_day_of_month(ref_sancto_temp)) ind_as = 40;
+
+          if (days_tempo[ref_tempo_temp]) 
+            {
+              if (days_tempo[ref_tempo_temp]['force'] > 75 )
+                header_temp = days_tempo[ref_tempo_temp]['header'];
+              else if (/_0$/.test(ref_tempo_temp)) 
+                header_temp = shorten_header(days_tempo[ref_tempo_temp]['header']);
+              else header_temp = translate_feria(ref_tempo_temp);
+            }
+          else header_temp = "!!!! MISSING !!!!"
+
+          if (check_OM) 
+            {
+              if (days_sancto[ref_sancto_temp]) force_temp = days_sancto[ref_sancto_temp]['force'];
+              else force_temp = "-";
+
+              trans_temp_text = "";
+              if (trans_temp != 0) trans_temp_text = "'. trans_temp = '" + trans_temp;
+
+              vigiliae += "<br>Ind[1] = " + ind_as + ", '" + ref_tempo_temp + "' - '" + ref_sancto_temp + trans_temp_text + "'. Feria = '" + header_temp + '<span class="debug">\t</span>' + "' - Sancto.Force = '" + force_temp + "'. ";
+            }
+          ind_as++;
+          }
+
+      // If we haven't found the O.M., we will try another run with slightly
+      // loosened criteria: O.M. can fall right after a feast or A.S.
+      if (!officium_mensis)
+        { 
+          trans_temp = trans_temp_bak;
+          ind_as = 0;
+
+        while (!officium_mensis && ind_as < 35) {
+          ref_tempo_temp = get_ref_tempo(1+ind_as,prefix_tempo, week_start, day_start, duration);
+          ref_sancto_temp = get_ref_sancto(1+ind_as);
+          weekday_as = ref_tempo_temp.slice(-1);
+
+          /// Looking for the Anniversary itself: Second Run
+
+          if (!ref_tempo_temp.match(/tp_6_[456]|tp_7_|tp_8_|_0|[0-9]_6/) // including Mondays (Vesp. after Sunday's Vesp.)
+            && (!days_sancto[ref_sancto_temp] || (days_sancto[ref_sancto_temp] && days_sancto[ref_sancto_temp]['force'] < 30))
+            && (days_tempo[ref_tempo_temp]['force'] < 30 || days_tempo[ref_tempo_temp]['header'].match(/de ea/i) )
+            && !days_tempo[ref_tempo_temp]['header'].match(/Quatt?uor Temporum/i) 
+            //&& !ref_sancto_temp.match(/01_31|05_21|09_18|11_20|11_02/) // A.S.
+            && !ref_sancto_temp.match(/02_11|08_14/) // Vigiliae etc.
+            && !((ref_sancto_temp.match(/02_24/) && !is_leap_year(year)) || (ref_sancto_temp.match(/02_25/) && is_leap_year(year))) // S. Mathias only
+            && !ref_tempo_temp.match(/ash_/)
+            && ref_sancto_temp != date_s_bernardi_om
+            && ref_sancto_temp != date_ss_sacramenti_om
+            && ref_sancto_temp != anniversarium_01 && ref_sancto_temp != anniversarium_05
+            && ref_sancto_temp != anniversarium_09 && ref_sancto_temp != anniversarium_11
+            && !(weekday_as == 5 && ref_sancto_temp.match(/_0[1-7]/)) // First Friday
+             ) officium_mensis = ref_sancto_temp;
+
+          // Moving the date due to translated feasts
+          //if (officium_mensis && trans_temp) { officium_mensis = ""; trans_temp--; }
+          if (officium_mensis && trans_temp) { officium_mensis = ""; }
+
+          // If a feast is currently translated due to Pentecost Octave, it will likely be "unloaded" here
+          if (ref_tempo_temp.match(/adv_1_1|tp_2_[123]|pa_1_[123]/) && trans_temp) { trans_temp--; }
+
+          if (is_last_day_of_month(ref_sancto_temp)) ind_as = 40;
+
+          if (days_tempo[ref_tempo_temp]) 
+            {
+              if (days_tempo[ref_tempo_temp]['force'] > 75 )
+                header_temp = days_tempo[ref_tempo_temp]['header'];
+              else if (/_0$/.test(ref_tempo_temp)) 
+                header_temp = shorten_header(days_tempo[ref_tempo_temp]['header']);
+              else header_temp = translate_feria(ref_tempo_temp);
+            }
+          else header_temp = "!!!! MISSING !!!!"
+
+          if (check_OM) 
+            {
+              //vigiliae += "<br>Ind[2] = " + ind_as + ", '" + ref_tempo_temp + "' - '" + ref_sancto_temp + "'. Feria = '" + header_temp + "'. ";
+              if (days_sancto[ref_sancto_temp]) force_temp = days_sancto[ref_sancto_temp]['force'];
+              else force_temp = "-";
+
+              trans_temp_text = "";
+              if (trans_temp != 0) trans_temp_text = "'. trans_temp = '" + trans_temp;
+
+              vigiliae += "<br>Ind[2] = " + ind_as + ", '" + ref_tempo_temp + "' - '" + ref_sancto_temp + trans_temp_text + "'. Feria = '" + header_temp + '<span class="debug">\t</span>' + "' - Sancto.Force = '" + force_temp + "'. ";
+            }
+
+          ind_as++;
+          }
+        }
+
+        //// If we still haven't found the O.M., we put it (slightly altered)
+        //// to the first day in month:
+        if (!officium_mensis) 
+          {
+            if (ref_tempo_temp = get_ref_tempo(1,prefix_tempo, week_start, day_start, duration).match(/_0$/))
+              officium_mensis = month_as + "_02i";
+            else officium_mensis = month_as + "_01i";
+          }
+
+        if (!OM_date[month_as] && !officium_mensis.match(/_0[12]i/)) OM_date[month_as] = officium_mensis[3].replace("0","") + officium_mensis[4];
+
+        if (check_OM) 
+          {
+            vigiliae += "<br>Officium_mensis = '" + officium_mensis + "'. ";
+            vigiliae += "<br>Officium mensis [" + year + "] = '" + temporale[year].OM.join(" - ") + "'.";
+            vigiliae += "<br>Anniversaria[" + year + "] = '" + temporale[year].AS.join(" - ") + "'.";
+          }
+      }
+
+
+

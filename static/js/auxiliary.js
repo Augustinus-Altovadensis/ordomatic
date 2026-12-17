@@ -599,7 +599,7 @@ function gen_OM(year)
   const blocked_dates =
     new Set(["02_11", "06_01", "06_28", "08_14", "09_20", "10_02", "11_02"]);
   const blocked_temporale = /^(?:ash_|tp_6_[456]$|tp_7_|tp_8_)/;
-  // Days in Pentecost week usable only as a last resort.
+  // Rogationes Ferias usable only as a last resort.
   const last_resort_temporale = /^tp_6_[13]$/;
 
   // A Sunday impeded by a higher feast is resumed on the first
