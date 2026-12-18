@@ -675,9 +675,10 @@ function gen_OM(year)
     // F2: the preceding day no longer matters.
     d => free(d),
   ];
-  const labels = ["", " F1", " F2"];
+  const labels = ["", "F1", "F2"];
 
-  const result = Array(12).fill(0);
+  const result = Array(12).fill(0);     // "MM_DD" of each month, 0 if none
+  const fallback = Array(12).fill("");  // which pass found it: "", "F1", "F2"
 
   for (let month = 0; month < 12; month++)
   {
@@ -689,12 +690,16 @@ function gen_OM(year)
     const found = votive_find(dates, passes);
 
     if (found)
-      result[month] = found.ref + labels[found.pass];
+    {
+      result[month] = found.ref;
+      fallback[month] = labels[found.pass];
+    }
     else
       console.warn("gen_OM: no Officium Mensis found for " + year + "/" + (month + 1));
   }
 
   data.OM = result;
+  data.OM_fallback = fallback;
   return result;
 }
 
@@ -729,3 +734,18 @@ function get_commemoratio(ref_tempo, ref_sancto) {
   return commemoratio;
 }
 
+// Officium mensis ("MM_DD") of the month in which `d` falls, or "" if none.
+function get_OM(d = date)
+{
+  return temporale[d.getFullYear()]?.OM?.[d.getMonth()] || "";
+}
+
+// Is the day `offset` days from `start_date` the day of Officium mensis?
+// is_officium_mensis()  -> today,  is_officium_mensis(1) -> tomorrow.
+function is_officium_mensis(offset = 0, start_date = date)
+{
+  const d = new Date(start_date);
+  d.setDate(d.getDate() + offset);
+  const om = get_OM(d);
+  return om !== "" && om === get_ref_sancto(0, d);
+}

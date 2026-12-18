@@ -42,8 +42,6 @@ let suffr_new_vesperae = true;
 
 let temporale = {};
 
-var OM_dates = [];
-var OM_date = 0;
 //var Officium_mensis = [];
 var date_s_bernardi = "";
 var dolorosa_sabb = false;
@@ -66,10 +64,8 @@ var anniversarium_11 = "";
 const roman_lc = ["nullus","j.","ij.","iij.","iv.","v.","vj.","vij.","viij.","ix.","x."];
 const roman_uc = ["NULLUS","I.","II.","III.","IV.","V.","VI.","VII.","VIII.","IX.","X."];
 
-// Days of Officium mensis throughout the years. If not present here, Officium mensis is computed.
-OM_dates['2024'] = "2024,30,7,11,10,23,20,19,26,5,24,6,10"
-//OM_dates['2025'] = "2025,,,,,,,,,,,12,"
-OM_dates['202x'] = "2023,,,,,,,,,,,," // sample
+// Days of Officium mensis: temporale[year].OM[month] ("MM_DD", month 0-11),
+// computed by gen_OM(). Helpers: get_OM(date), is_officium_mensis(offset).
 
 
 function period(duration, start, prefix_tempo, week_start, day_start, extra) {
@@ -99,22 +95,21 @@ function period(duration, start, prefix_tempo, week_start, day_start, extra) {
     if (ref_tempo.match("adv_1_0")) {
       //moved = []; 
       dominica_anticipata = false;
-      //anniversarium_01 = "";
-      //anniversarium_05 = "";
-      //anniversarium_09 = "";
-      //anniversarium_11 = "";
       }
 
+    // Calendar data for the following year (needed for the last days of the Ordo).
     if (ref_tempo.match("pa_24_6")) 
     {
       mergeTemporale(gen_temporale(year));
       mergeTemporale(gen_temporale(year+1));
-
-      anniversarium_01 = temporale[year].AS[1];
-      anniversarium_05 = temporale[year].AS[5];
-      anniversarium_09 = temporale[year].AS[9];
-      anniversarium_11 = temporale[year].AS[11];
     }
+
+    // Anniversaria solemnia of the current calendar year (computed by gen_AS).
+    const AS = temporale[date.getFullYear()]?.AS ?? [];
+    anniversarium_01 = AS[1] || "";
+    anniversarium_05 = AS[5] || "";
+    anniversarium_09 = AS[9] || "";
+    anniversarium_11 = AS[11] || "";
 
     // zeroing Officium feriale, S. Bernardi and SS. Sacramenti
     if (day == 1) {
@@ -725,18 +720,15 @@ function period(duration, start, prefix_tempo, week_start, day_start, extra) {
 
     // First Thursday in month not impeded by a feast of iij. or xij. Lessons.
 
-    // Check Officium Mensis...
-    if (OM_dates[year]) OM_date = OM_dates[year].split(",");
-    
 
     if (weekday == 3 && winner_next['force'] < 30 && off_ss_sacramenti 
       && !ref_sancto.match(/08_13|11_01/)
-      && day != (OM_date[month_usual_number]-1) && month_usual_number != 6 
+      && month_usual_number != 6 
       && !(month_usual_number == 12 && day >= 17) && !ref_tempo.match(/ash|lent/))
       { winner_next = days_sancto['votiva_sacramentum']; commemoratio_next = days_sancto[get_ref_sancto(1)]; tricenarium_vesperae = false;}
     if (weekday == 4 && winner['force'] < 30 && off_ss_sacramenti 
       && !ref_sancto.match(/08_14|11_02/)
-      && day != OM_date[month_usual_number] && month_usual_number != 6 
+      && month_usual_number != 6 
       && !(month_usual_number == 12 && day >= 17) && !(month_usual_number == 1 && day <= 13)
       && !ref_tempo.match(/ash|lent/))
       { 
@@ -782,7 +774,7 @@ function period(duration, start, prefix_tempo, week_start, day_start, extra) {
         + ". ";
         if ( (!days_sancto[temp_bernardi] || days_sancto[temp_bernardi]['force'] < 30 )
           && !temporale_bernardi.match("lent") && days_tempo[temporale_bernardi] && days_tempo[temporale_bernardi]['force'] < 30
-          && (day+(j*7)) != OM_date[month_usual_number] && temp_bernardi.match(month_usual_number + "_") && temp_bernardi != "11_02" 
+          && temp_bernardi.match(month_usual_number + "_") && temp_bernardi != "11_02" 
           && !(temporale_bernardi.match(/pa_1_2/) && trans_temp > 1)
           && !(month_usual_number == 12 && temp_bernardi.replace("12_","") > 17)  
           && !(month_usual_number == 1 && temp_bernardi.replace("01_","") < 13) )
@@ -805,8 +797,8 @@ function period(duration, start, prefix_tempo, week_start, day_start, extra) {
       }
 
     /////  Switching off Tricenarium on Officium mensis  \\\\\
-    if (OM_date[month_usual_number] && OM_date[month_usual_number] == (day+1)) tricenarium_vesperae = false;
-    if (OM_date[month_usual_number] && OM_date[month_usual_number] == day) tricenarium = false;
+    if (is_officium_mensis(1)) tricenarium_vesperae = false;
+    if (is_officium_mensis()) tricenarium = false;
 
     
     /////////////////////////////|\\\\\\\\\\\\\\\\\\\\\\\\\\\\
@@ -1478,7 +1470,7 @@ function period(duration, start, prefix_tempo, week_start, day_start, extra) {
     }
 
     OM_temp = '<font color="black">N/A</font>';
-    if (OM_date) OM_temp = OM_date.join(" - ");
+    if (temporale[date.getFullYear()]?.OM) OM_temp = temporale[date.getFullYear()].OM.join(" - ");
     if (!/ - /.test(OM_temp)) OM_temp = '<font color="black">N/A</font>';
 
     // Diagnostic output of Officium mensis routine
@@ -1494,7 +1486,7 @@ function period(duration, start, prefix_tempo, week_start, day_start, extra) {
     translated_temp = temporale[date.getFullYear()]?.[ref_sancto].translated.length;
     if (translated_temp && translated_temp != moved.length) translated_temp += ". Not equal!";
   
-    check_next = '<div class="fuchsia body"><u>ref_tempo</u> = \'<b>' + ref_tempo + "'</b> -> '" + ref_tempo_next + "' + <u>ref_sancto</u> = <b>'" + ref_sancto + "'</b> -> '" + ref_sancto_next + "' + <u>Off. mensis</u> = <b>'" + OM_date[month_usual_number] + "'</b>" 
+    check_next = '<div class="fuchsia body"><u>ref_tempo</u> = \'<b>' + ref_tempo + "'</b> -> '" + ref_tempo_next + "' + <u>ref_sancto</u> = <b>'" + ref_sancto + "'</b> -> '" + ref_sancto_next + "' + <u>Off. mensis</u> = <b>'" + get_OM(date) + "'</b>" 
       + ".<br><u>Temporale</u> = <b>'" + temporale_temp + "'</b> - Translated = '" + temporale[date.getFullYear()]?.[ref_sancto].translated.length + "'</b> - moved.length = '" + moved.length + "'</b> - Replaced = '" + temporale[date.getFullYear()]?.[ref_sancto].replaced + "'</b>"
       //+ "<br><u>ref_tempo_next</u> = <b>'" + get_ref_tempo(1) + "'</b>" 
       + ".<br>Winner = <i><b>" + winner['header'] + "</i></b> + Commemoratio = " + comm_header_check + '. Commemoratio_add = "' + comm_add_header_check + '" '
@@ -1527,10 +1519,10 @@ function period(duration, start, prefix_tempo, week_start, day_start, extra) {
     ////  Officium mensis: missa  \\\\
     ////////////////|\\\\\\\\\\\\\\\\\\
 
-    if (OM_date[month_usual_number]) 
+    if (get_OM(date) || is_officium_mensis(1)) 
       {
-        if (false && (day == (OM_date[month_usual_number]-1) && winner['force'] < 40)
-          || (OM_date[month_usual_number+1] == 1 && is_last_day_of_month(ref_sancto))) 
+        if (false && ((is_officium_mensis(1) && winner['force'] < 40)
+          || (is_officium_mensis(1) && is_last_day_of_month(ref_sancto)))) 
         {
           // This needs to be after the Commemorations, leaving for now...
           vesperae += " " + days_sancto['officium_mensis']['vesperae_j'];
@@ -1540,7 +1532,7 @@ function period(duration, start, prefix_tempo, week_start, day_start, extra) {
             vesperae = vesperae.replace(' j. Noct.', " iij. Noct.");
         }
 
-        if (day == OM_date[month_usual_number]) 
+        if (is_officium_mensis()) 
         {
           if (!ref_tempo.match(/lent_/) 
             && commemoratio && commemoratio['rank'] != 'Commemoratio et M.') 
@@ -1927,7 +1919,7 @@ function period(duration, start, prefix_tempo, week_start, day_start, extra) {
           comm_missa_copy.sort((a, b) => b.force - a.force);
 
           // Adding Comm. Præsta. in Officium Mensis
-          if (day == OM_date[month_usual_number] 
+          if (is_officium_mensis() 
             && (/lent_|tp_6_[123]/.test(ref_tempo) 
               || missa_temp.match(/de officio diei/i)))
           {
@@ -2637,9 +2629,8 @@ function period(duration, start, prefix_tempo, week_start, day_start, extra) {
     if (weekday == 1 && ((day > 18 && month_usual_number == 9)
                        ||(day < 18 && month_usual_number == 10)) ) {
       off_feriale = true;
-      if (OM_dates[year]) OM_date = OM_dates[year].split(",");
       for (ii = 0; ii < 7; ii++) {
-        if ( OM_date[month_usual_number] == (day+ii) ) no_off_mensis = false }
+        if ( is_officium_mensis(ii) ) no_off_mensis = false }
       }
 
     if (ref_sancto.match(/09_17|09_18|09_19|10_18/)) off_feriale = false;
@@ -2816,11 +2807,8 @@ function period(duration, start, prefix_tempo, week_start, day_start, extra) {
       if (false && commemoratio_add && (winner == days_sancto['votiva_bmv'] || winner == days_sancto['votiva_bmv_prima_sabb']) && ref_tempo.match("adv_")) {
           if (commemoratio_add['missa']) missa = missa.replace("de Sp. Sancto", commemoratio_add['header'].replace(/,.*/,"")); }
 
-      // Preparing the dates of Officium mensis
-      if (OM_dates[year]) OM_date = OM_dates[year].split(",");
-
       ///  Rorate Mass: adding Miss. priv. in Feria \\\
-      if (ref_tempo.match("adv_") && winner['force'] == 25 && day != OM_date[month_usual_number])
+      if (ref_tempo.match("adv_") && winner['force'] == 25 && !is_officium_mensis())
         {
         tertia = "de Sp. Sancto"
         if (commemoratio) tertia = titulum_missa;
@@ -2878,12 +2866,12 @@ function period(duration, start, prefix_tempo, week_start, day_start, extra) {
 
     // Variables containing individual dates of O.M. are declared before this function
 
-    if (OM_date[month_usual_number]) 
+    if (get_OM(date) || is_officium_mensis(1)) 
     {
-      //OM_date = OM_dates[year].split(",");
-
-      if ((day == (OM_date[month_usual_number]-1) && winner['force'] < 40)
-        || (OM_date[month_usual_number+1] == 1 && is_last_day_of_month(ref_sancto))) {
+      // O.M. tomorrow: Vesp. et Noct. Defunct. today (on the last day
+      // of the month even before a feast of xij. Lect.)
+      if (is_officium_mensis(1)
+        && (winner['force'] < 40 || is_last_day_of_month(ref_sancto))) {
         vesperae += " " + days_sancto['officium_mensis']['vesperae_j'];
         if (weekday == 1 || weekday == 4) 
           vesperae = vesperae.replace(' j. Noct.', " ij. Noct.");
@@ -2891,10 +2879,10 @@ function period(duration, start, prefix_tempo, week_start, day_start, extra) {
           vesperae = vesperae.replace(' j. Noct.', " iij. Noct.");
       }
 
-      if ( day == (OM_date[month_usual_number]-1) && winner['force'] >= 40) {
+      if ( is_officium_mensis(1) && !is_last_day_of_month(ref_sancto) && winner['force'] >= 40) {
         vesperae += " - <red>Vesp. et Noct. Defunct. omittuntur.</red>"; }
     
-      if (false && day == OM_date[month_usual_number]) {
+      if (false && is_officium_mensis()) {
         if (!ref_tempo.match(/lent_/) 
           && commemoratio && commemoratio['rank'] != 'Commemoratio et M.') 
             color = days_sancto['officium_mensis']['color'] + '/' + color;
@@ -2926,9 +2914,9 @@ function period(duration, start, prefix_tempo, week_start, day_start, extra) {
     if (ref_sancto == anniversarium_09) off_feriale = false;
 
     // Implement the Off. feriale
-    if ( winner_next['force'] < 30 && off_feriale && day != (OM_date[month_usual_number]-1) )
+    if ( winner_next['force'] < 30 && off_feriale && !is_officium_mensis(1) )
       { vesperae += " " + days_sancto['officium_mensis']['vesperae_j']; noct_defunct_counter++;}
-    if ( winner['force'] < 30 && off_feriale && day != OM_date[month_usual_number] )
+    if ( winner['force'] < 30 && off_feriale && !is_officium_mensis() )
       { 
         color = days_sancto['officium_mensis']['color'] + '/' + color;
         if (vigiliae) plus = " + "; else plus = "";
@@ -3029,6 +3017,15 @@ function period(duration, start, prefix_tempo, week_start, day_start, extra) {
   return html;
 }
 
+// Line under the month name, e.g. "O. M. 12. – A. S. 31."
+// anniv_solemne already starts with ' – ' when there is an O. M.
+function month_OM_text(d, anniv_solemne)
+{
+  const om = get_OM(d);
+  const text = (om ? "O. M. " + Number(om.slice(3)) + "." : "") + anniv_solemne;
+  return text ? '<div class="body-smaller blue">' + text + '</div>' : "";
+}
+
 function component(date, year, month, day, weekday, before, color, header, rank, comm_header, subtitulum, vigiliae, laudes, laudes_post, missa, missa_post, vesperae, vesperae_post, body, after, check) {
   // This function returns a component, that is a piece of HTML code representing a line of the Ordo.
 
@@ -3037,20 +3034,16 @@ function component(date, year, month, day, weekday, before, color, header, rank,
     year = date.getFullYear();
     block_new_year = '<div class="year brown mt-5"><font color="red">A</font>nno <font color="red">D</font>omini ' + year + '</div>';
     if (day == 1) {
-      if (OM_dates[year]) OM_date = OM_dates[year].split(",");
-      else OM_date = [];
       month = date.getMonth();
       off_mensis_text = "";
       anniv_solemne = "";
-      if (OM_date[(month+1)] || officium_mensis) dash = ' – '; else dash = '';
+      if (get_OM(date)) dash = ' – '; else dash = '';
       
       // A.S. Januarii (usually 31.1.)
       if (month == 0 && anniversarium_01.match(/01_/)) anniv_solemne = dash + 'A. S. 31.';
       if (month == 0 && !anniversarium_01.match(/01_/)) anniv_solemne = dash + 'A. S. transf. in ' + get_date_from_sancto(anniversarium_01) + '.';
 
-      if (OM_date[(month+1)] && OM_dates[year]) off_mensis_text = '<div class="body-smaller blue">O. M. ' + OM_date[(month+1)] + ". (l) – " + officium_mensis.replace(/.*_0?/, "") + ". " + anniv_solemne + '</div>';
-      else if (anniv_solemne) off_mensis_text = '<div class="body-smaller blue">O. M. '  + officium_mensis.replace(/.*_0?/, "") + ". " + anniv_solemne + '</div>';
-      else off_mensis_text = '<div class="body-smaller blue">O. M. '  + officium_mensis.replace(/.*_0?/, "") + '.</div>';
+      off_mensis_text = month_OM_text(date, anniv_solemne);
       //block_new_month = '<div class="month blue mb-3">Januarius' + " " + year + '</div>';
       block_new_month = '<nav class="navbar sticky-top sticky-top-2"><div class="navbar-brand month blue">' + month_human_readable_uc(month) + " " + year + off_mensis_text + '</div></nav>';
     }
@@ -3060,14 +3053,12 @@ function component(date, year, month, day, weekday, before, color, header, rank,
       month = date.getMonth();
       off_mensis_text = "";
       anniv_solemne = "";
-      officium_mensis = ""; // for now not to break the program
-      //if (OM_date[(month+1)] || officium_mensis) dash = ' – '; else dash = '';  // orig.
-      if (OM_date[(month+1)]) dash = ' – '; else dash = '';
+      if (get_OM(date)) dash = ' – '; else dash = '';
 
       // A.S. Januarii (usually 31.1.)
       if (month == 0 && anniversarium_01.match(/01_/)) anniv_solemne = dash + 'A. S. 31.';
       if (month == 0 && !anniversarium_01.match(/01_/)) anniv_solemne = dash + 'A. S. transf. in ' + get_date_from_sancto(anniversarium_01) + '.';
-      if (month == 1 && anniversarium_01.match(/02_/)) anniv_solemne = dash + 'A. S. Januarii ' + anniversarium_01.substring(4,5) + '.';
+      if (month == 1 && anniversarium_01.match(/02_/)) anniv_solemne = dash + 'A. S. Januarii ' + anniversarium_01.replace(/.*_0?/, "") + '.';
 
       // A.S. Maji (usually 21.5.)
       if (month == 4 && anniversarium_05.match(/05_/)) anniv_solemne = dash + 'A. S. ' + anniversarium_05.replace(/.*_0?/, "") + '.';
@@ -3086,9 +3077,7 @@ function component(date, year, month, day, weekday, before, color, header, rank,
       if (month == 10 && anniversarium_11.match(/11_/)) anniv_solemne += dash + 'A. S. ' + anniversarium_11.substring(3,5).replace(/^0/, "") + '.';
 
 
-      if (OM_date[(month+1)] && OM_dates[year]) off_mensis_text = '<div class="body-smaller blue">O. M. ' + OM_date[(month+1)] + ". (l) – " + officium_mensis.replace(/.*_0?/, "") + ". " + anniv_solemne + '</div>';
-      else if (anniv_solemne) off_mensis_text = '<div class="body-smaller blue">O. M. '  + officium_mensis.replace(/.*_0?/, "") + ". " + anniv_solemne + '</div>';
-      else off_mensis_text = '<div class="body-smaller blue">O. M. '  + officium_mensis.replace(/.*_0?/, "") + '.</div>';
+      off_mensis_text = month_OM_text(date, anniv_solemne);
       block_new_month = '<nav class="navbar sticky-top sticky-top-2"><div class="navbar-brand month blue">' + month_human_readable_uc(month) + " " + year + off_mensis_text + '</div></nav>';
     } else {
       block_new_month = '';
